@@ -1,0 +1,11 @@
+{
+  "name": "esp32-rc-car-web-controller",
+  "version": "1.0.0",
+  "description": "Giao diện Web tay cầm điều khiển xe ô tô chạy local trên localhost và ESP32 (HTML/CSS/JS + PWM + Touch Hold)",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build:esp32": "node scripts/generate_esp32_header.js"
+  }
+}

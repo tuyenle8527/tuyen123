@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ESP32 RC Car Controller — Tay Cầm Điều Khiển Xe Ô Tô</title>
+  <meta name="description" content="Giao diện Web tay cầm điều khiển xe ô tô chạy local trên ESP32 hỗ trợ cảm ứng giữ-để-chạy (touchstart/touchend) và điều chỉnh tốc độ xung PWM." />
+  <link rel="stylesheet" href="index.css" />
+</head>
+<body class="no-select">
+  <!-- Thanh trạng thái & cấu hình kết nối -->
+  <header class="topbar" id="controller-header">
+    <div class="brand-group">
+      <span class="status-led" id="status-led" aria-hidden="true"></span>
+      <div>
+        <h1 class="brand-title">Tay Cầm Điều Khiển Xe ESP32</h1>
+        <p class="brand-subtitle" id="endpoint-subtitle">Chế độ: Localhost ESP32 Simulator</p>
+      </div>
+    </div>
+
+    <div class="connection-bar">
+      <label for="connection-mode" class="panel-label">Kết nối:</label>
+      <select id="connection-mode" class="mode-select" aria-label="Chế độ kết nối ESP32">
+        <option value="local" selected>Localhost (Giả lập / Cùng Server)</option>
+        <option value="esp32">ESP32 IP Trực tiếp (Wi-Fi)</option>
+      </select>
+      <input
+        type="text"
+        id="esp32-ip-input"
+        class="ip-input"
+        value="http://192.168.4.1"
+        placeholder="http://192.168.4.1"
+        aria-label="Địa chỉ IP của ESP32"
+        hidden
+      />
+    </div>
+  </header>
+
+  <!-- Bảng điều khiển chính -->
+  <main class="controller-deck" id="controller-main">
+    <!-- Cột Trái: Cụm nút điều hướng D-Pad (Giữ là chạy, nhả là dừng) -->
+    <section class="deck-panel" aria-labelledby="dpad-section-title">
+      <div class="panel-header">
+        <span class="panel-label" id="dpad-section-title">Điều hướng chuyển động</span>
+        <span class="panel-hint">touchstart: Chạy • touchend: Dừng</span>
+      </div>
+
+      <div class="dpad-stage">
+        <div class="dpad-grid" role="group" aria-label="Cụm phím điều hướng xe">
+          <!-- Nút TIẾN -->
+          <button
+            type="button"
+            id="btn-forward"
+            class="ctrl-btn btn-forward"
+            data-dir="FORWARD"
+            data-code="F"
+            aria-label="Tiến lên"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19V5" />
+              <path d="M5 12l7-7 7 7" />
+            </svg>
+            <span class="btn-title">TIẾN</span>
+            <span class="btn-keycap">W / ↑</span>
+          </button>
+
+          <!-- Nút TRÁI -->
+          <button
+            type="button"
+            id="btn-left"
+            class="ctrl-btn btn-left"
+            data-dir="LEFT"
+            data-code="L"
+            aria-label="Rẽ trái"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 12H5" />
+              <path d="M12 19l-7-7 7-7" />
+            </svg>
+            <span class="btn-title">TRÁI</span>
+            <span class="btn-keycap">A / ←</span>
+          </button>
+
+          <!-- Nút DỪNG Trung Tâm -->
+          <button
+            type="button"
+            id="btn-stop-center"
+            class="stop-btn btn-stop-center"
+            data-dir="STOP"
+            data-code="S"
+            aria-label="Dừng xe"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+            <span class="btn-title">DỪNG</span>
+            <span class="btn-keycap">SPACE</span>
+          </button>
+
+          <!-- Nút PHẢI -->
+          <button
+            type="button"
+            id="btn-right"
+            class="ctrl-btn btn-right"
+            data-dir="RIGHT"
+            data-code="R"
+            aria-label="Rẽ phải"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14" />
+              <path d="M12 5l7 7-7 7" />
+            </svg>
+            <span class="btn-title">PHẢI</span>
+            <span class="btn-keycap">D / →</span>
+          </button>
+
+          <!-- Nút LÙI -->
+          <button
+            type="button"
+            id="btn-backward"
+            class="ctrl-btn btn-backward"
+            data-dir="BACKWARD"
+            data-code="B"
+            aria-label="Lùi lại"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14" />
+              <path d="M19 12l-7 7-7-7" />
+            </svg>
+            <span class="btn-title">LÙI</span>
+            <span class="btn-keycap">S / ↓</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hold-status-strip">
+        <span>Cơ chế cảm ứng: <strong>Giữ là chạy, nhả là dừng</strong></span>
+        <span class="hold-badge" id="input-source-badge">CHỜ LỆNH</span>
+      </div>
+    </section>
+
+    <!-- Cột Phải: Trạng thái động cơ & Thanh trượt tốc độ PWM -->
+    <section class="deck-panel" aria-labelledby="pwm-section-title">
+      <div class="panel-header">
+        <span class="panel-label" id="pwm-section-title">Điều tốc xung PWM & Động cơ</span>
+        <span class="panel-hint">8-bit Timer (0 – 255)</span>
+      </div>
+
+      <!-- Thông số trạng thái trực tiếp -->
+      <div class="telemetry-readout">
+        <div class="readout-box">
+          <span class="readout-caption">Trạng thái xe</span>
+          <span class="readout-value state-stopped" id="state-display">ĐANG DỪNG</span>
+          <span class="readout-sub" id="command-code-display">Lệnh: STOP (S)</span>
+        </div>
+
+        <div class="readout-box">
+          <span class="readout-caption">Chu kỳ xung PWM</span>
+          <span class="readout-value" id="pwm-duty-display">180 / 255</span>
+          <span class="readout-sub" id="pwm-percent-display">Công suất: 71%</span>
+        </div>
+      </div>
+
+      <!-- Sơ đồ 2 kênh động cơ Trái / Phải (L298N / TB6612) -->
+      <div class="chassis-card" aria-label="Mô phỏng trạng thái bánh xe trái và phải">
+        <div class="wheel-col">
+          <span class="wheel-tag">KÊNH TRÁI (ENA)</span>
+          <span class="wheel-speed" id="left-motor-readout">0 PWM • DỪNG</span>
+        </div>
+
+        <div class="car-svg-wrap" aria-hidden="true">
+          <svg width="86" height="62" viewBox="0 0 86 62" fill="none">
+            <!-- Bánh trái -->
+            <rect id="wheel-fl" class="wheel-rect" x="8" y="6" width="12" height="18" rx="3" />
+            <rect id="wheel-rl" class="wheel-rect" x="8" y="38" width="12" height="18" rx="3" />
+            <!-- Khung xe -->
+            <rect x="23" y="5" width="40" height="52" rx="9" fill="hsl(220, 10%, 17%)" stroke="hsl(220, 8%, 30%)" stroke-width="1.5" />
+            <path d="M35 16L43 9L51 16" stroke="hsl(38, 92%, 54%)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <!-- Bánh phải -->
+            <rect id="wheel-fr" class="wheel-rect" x="66" y="6" width="12" height="18" rx="3" />
+            <rect id="wheel-rr" class="wheel-rect" x="66" y="38" width="12" height="18" rx="3" />
+          </svg>
+        </div>
+
+        <div class="wheel-col" style="text-align: right;">
+          <span class="wheel-tag">KÊNH PHẢI (ENB)</span>
+          <span class="wheel-speed" id="right-motor-readout">0 PWM • DỪNG</span>
+        </div>
+      </div>
+
+      <!-- Thanh trượt (Slider) chỉnh tốc độ PWM -->
+      <div class="pwm-block">
+        <div class="pwm-top">
+          <label for="pwm-slider" class="pwm-title">Thanh trượt tốc độ PWM</label>
+          <span class="pwm-numbers" id="pwm-slider-label">180 PWM (71%)</span>
+        </div>
+
+        <div class="pwm-slider-wrap">
+          <input
+            type="range"
+            id="pwm-slider"
+            class="pwm-slider"
+            min="0"
+            max="255"
+            step="1"
+            value="180"
+          />
+          <div class="pwm-ticks">
+            <span>0 (0%)</span>
+            <span>64 (25%)</span>
+            <span>128 (50%)</span>
+            <span>191 (75%)</span>
+            <span>255 (100%)</span>
+          </div>
+        </div>
+
+        <div class="pwm-presets" role="group" aria-label="Mức tốc độ PWM đặt sẵn">
+          <button type="button" class="preset-btn" id="preset-slow" data-pwm="100">Chậm (100)</button>
+          <button type="button" class="preset-btn" id="preset-normal" data-pwm="150">Vừa (150)</button>
+          <button type="button" class="preset-btn is-active" id="preset-fast" data-pwm="180">Nhanh (180)</button>
+          <button type="button" class="preset-btn" id="preset-max" data-pwm="255">Tối đa (255)</button>
+        </div>
+      </div>
+
+      <!-- Nút phanh khẩn cấp cỡ lớn -->
+      <button
+        type="button"
+        id="btn-emergency-stop"
+        class="stop-btn emergency-stop-wide"
+        data-dir="STOP"
+        data-code="S"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="5" y="5" width="14" height="14" rx="2" />
+        </svg>
+        <span class="btn-title">PHANH KHẨN CẤP (DỪNG NGAY)</span>
+      </button>
+    </section>
+  </main>
+
+  <!-- Nhật ký gói tin HTTP gửi xuống ESP32 -->
+  <footer class="log-bar" id="telemetry-footer">
+    <div class="log-latest">
+      <span class="log-tag">[ESP32 TX]</span>
+      <span id="last-request-log">Sẵn sàng — Chưa có lệnh điều khiển</span>
+    </div>
+    <div class="log-meta" id="latency-readout">Phản hồi: -- ms</div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
